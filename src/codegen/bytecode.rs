@@ -55,12 +55,10 @@
 
 use core::ffi::*;
 use crate::nob::*;
-use crate::ir::*;
+use crate::{Op, Binop, OpWithLocation, Arg, Func, Global, ImmediateValue, Compiler};
 use crate::crust::libc::*;
 use crate::lexer::Loc;
 use core::mem::zeroed;
-use crate::arena;
-use crate::TargetAPI;
 
 pub unsafe fn dump_arg_call(arg: Arg, output: *mut Array<u8>, string_table: *mut Array<*const c_char>) {
     match arg {
@@ -319,7 +317,7 @@ const version: u8 = 0x01;
 
 
 // Get the last bytes of the pgram for the table
-pub unsafe fn generate_program(output: *mut Array<u8>, program: *const Program) {
+pub unsafe fn generate_program(output: *mut Array<u8>, c: *const Compiler) {
     append_u8(output, 0xDE);
     append_u8(output, 0xBC);
     //VERSION
@@ -329,13 +327,13 @@ pub unsafe fn generate_program(output: *mut Array<u8>, program: *const Program) 
 
 
     let extrn_pos = (*output).count;
-    generate_extrns(output, da_slice((*program).extrns), &mut string_table);
+    generate_extrns(output, da_slice((*c).extrns), &mut string_table);
     let data_pos = (*output).count;
-    generate_data_section(output, da_slice((*program).data));
+    generate_data_section(output, da_slice((*c).data));
     let globals_pos = (*output).count;
-    generate_globals(output, da_slice((*program).globals), &mut string_table);
+    generate_globals(output, da_slice((*c).globals), &mut string_table);
     let funcs_pos = (*output).count;
-    generate_funcs(output, da_slice((*program).funcs), &mut string_table);
+    generate_funcs(output, da_slice((*c).funcs), &mut string_table);
     let string_table_pos = (*output).count;
     append_u64(output, string_table.count.try_into().unwrap());
     for i in 0..string_table.count {
@@ -348,32 +346,3 @@ pub unsafe fn generate_program(output: *mut Array<u8>, program: *const Program) 
     append_u64(output, funcs_pos.try_into().unwrap());
     append_u64(output, string_table_pos.try_into().unwrap());
 }
-
-struct Bytecode {
-    output: Array<u8>,
-}
-
-pub unsafe fn get_apis(targets: *mut Array<TargetAPI>) {
-    da_append(targets, TargetAPI {
-        name: c!("bytecode"),
-        file_ext: c!("ir"),
-        new,
-        build: |gen, program, program_path, garbage_base, nostdlib, debug| {
-            let output = &mut (*(gen as *mut Bytecode)).output;
-            let ret = generate_program(output, program); 
-            write_entire_file(program_path, output.items as *const c_void, output.count);
-            Some(ret)
-        },
-        run: |gen, program_path, run_args| {
-            todo!()
-        },
-    });
-}
-
-pub unsafe fn new(a: *mut arena::Arena, args: *const [*const c_char]) -> Option<*mut c_void> {
-    let gen = arena::alloc_type::<Bytecode>(a);
-    memset(gen as _ , 0, size_of::<Bytecode>());
-
-    Some(gen as *mut c_void)
-}
-
