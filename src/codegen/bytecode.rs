@@ -120,7 +120,7 @@ pub unsafe fn append_u64(output: *mut Array<u8>, content: u64) {
     let mut data = content;
     for _ in 0..8 {
         append_u8(output, (data & 0xFF).try_into().unwrap());
-        data >>= 8;
+        data <<= 8;
     }
 }
 
@@ -132,14 +132,12 @@ pub unsafe fn append_string(output: *mut Array<u8>, content: *const c_char) {
 
 pub unsafe fn generate_function(name: *const c_char, params_count: usize, auto_vars_count: usize, body: *const [OpWithLocation], output: *mut Array<u8>) {
     append_string(output, name);
-    append_string(output, (*body)[0].loc.input_path);
     append_u64(output, params_count.try_into().unwrap());
     append_u64(output, auto_vars_count.try_into().unwrap());
     append_u64(output, body.len().try_into().unwrap());
+
     for i in 0..body.len() {
         let op = (*body)[i];
-        append_u64(output, op.loc.line_number.try_into().unwrap());
-        append_u64(output, op.loc.line_offset.try_into().unwrap());
         match op.opcode {
             Op::Bogus => push_opcode(output, 0x00),
             Op::Return {arg} => {
@@ -208,12 +206,12 @@ pub unsafe fn generate_function(name: *const c_char, params_count: usize, auto_v
                     dump_arg(output, *args.items.add(i));
                 }
             }
-            Op::Asm {stmts} => {
+            Op::Asm {args} => {
                 push_opcode(output, 0x08);
-                append_u64(output, stmts.count.try_into().unwrap());
-                for i in 0..stmts.count {
-                    let arg = *stmts.items.add(i);
-                    append_string(output, arg.line);
+                append_u64(output, args.count.try_into().unwrap());
+                for i in 0..args.count {
+                    let arg = *args.items.add(i);
+                    append_string(output, arg);
                 }
             }
 
@@ -249,31 +247,8 @@ pub unsafe fn generate_extrns(output: *mut Array<u8>, extrns: *const [*const c_c
 }
 
 pub unsafe fn generate_globals(output: *mut Array<u8>, globals: *const [Global]) {
-    append_u64(output, globals.len().try_into().unwrap());
     for i in 0..globals.len() {
-        let global = (*globals)[i];
-        append_string(output, global.name);      
-        append_u64(output, global.values.count.try_into().unwrap());
-        for j in 0..global.values.count {
-            let item = *global.values.items.add(i);
-            match (item) {
-                ImmediateValue::Name(name) => {
-                    push_opcode(output, 0x00);
-                    append_string(output, name);
-                }
-                ImmediateValue::Literal(value) => {
-                    push_opcode(output, 0x01);
-                    append_u64(output, value.try_into().unwrap());
-                }
-                ImmediateValue::DataOffset(offset) => {
-                    push_opcode(output, 0x02);
-                    append_u64(output, offset.try_into().unwrap());
-                }
-            }
-        }
-        
-        append_u8(output, global.is_vec.try_into().unwrap());
-        append_u64(output, global.minimum_size.try_into().unwrap());
+        todo!();
     }
 }
 
