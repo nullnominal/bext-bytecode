@@ -66,15 +66,6 @@ def parse_function(f):
         match opcode:
             case 0x01:
                 op["operand"] = parse_argument(f)
-            case 0x02:
-                op["index"] = parse_u64(f)
-                op["operand"] = parse_argument(f)
-            case 0x03:
-                op["name"] = parse_string(f)
-                op["operand"] = parse_argument(f)
-            case 0x04:
-                op["index"] = parse_u64(f)
-                op["operand"] = parse_argument(f)
             case 0x05:
                 op["index"]   = parse_u64(f)
                 op["operand"] = parse_argument(f)
@@ -108,29 +99,6 @@ def parse_function(f):
         func['ops'].append(op)
     return func
 
-def parse_global(f):
-    var = {}
-    var['name'] = parse_string(f)
-    
-    value_count = parse_u64(f)
-    var['values'] = []
-    for _ in range(value_count):
-        value = {}
-        value["op"] = parse_u8(f)
-        match value["op"]:
-            case 0x00:
-                value["name"] = parse_string(f)
-            case 0x01:
-                value["value"] = parse_u64(f)
-            case 0x02:
-                value["offset"] = parse_u64(f)
-
-        var['values'].append(value)
-    
-    var["is_vec"] = bool(parse_u8(f))
-    var["minimum_size"] = parse_u64(f)
-    return var
-
 subprocess.run("make")
 subprocess.run(["./build/b", "-t", "bytecode", "-o", "./build/bytecode.ir", sys.argv[1]])
 
@@ -154,16 +122,12 @@ with open("./build/bytecode.ir", 'rb') as f:
         bcode['data'].append(chr(parse_u8(f)))
 
     bcode['data'] = ''.join(bcode['data']).split("\x00")
-
-    globals_size = parse_u64(f)
-    bcode['globals'] = []
-    for _ in range(globals_size):
-        bcode['globals'].append(parse_global(f))
-    
     funcs_len = parse_u64(f)
     bcode['functions'] = []
     for _ in range(funcs_len):
         bcode['functions'].append(parse_function(f))
+
+    pprint.pp(bcode)
 
 def dump_argument(arg: dict):
     match arg["type"]:
@@ -172,17 +136,15 @@ def dump_argument(arg: dict):
         case 0x01:
             return f"auto[{arg["index"]}]"
         case 0x02:
-            return f"*auto[{arg["index"]}]"
+            return f"\*auto[{arg["index"]}]"
         case 0x03:
-            return f"&extrn[{arg["name"]}]"
+            return f"\&extrn[{arg["name"]}]"
         case 0x04:
-            return f"&auto[{arg["index"]}]"
+            return f"\&auto[{arg["index"]}]"
         case 0x05:
             return arg["value"]
         case 0x06:
             return f"data[{arg["offset"]}]"
-        case 0x07:
-            return f"extrn[{arg["name"]}]"
 
 def p(s):
     print(s, end='')
@@ -206,44 +168,21 @@ binops = ["+",
 for f in bcode["functions"]:
     print(f"{f["name"]}({f["params_count"]}, {f["auto_vars_count"]}) {'{'}")
     for op in f['ops']:
+        print("    ", end='')
         match op["opcode"]:
             case 0x00:
-                print("\tBOGUS")
+                print("BOGUS")
             case 0x01:
-                print(f"\treturn({dump_argument(op["operand"])})" )
-            case 0x02:
-                print(f"\t*auto[{op["index"]}] = {dump_argument(op["operand"])}")
-            case 0x03:
-                print(f"\textrn[{op['name']}] = {dump_argument(op["operand"])}")
-            case 0x04:
-                print(f"\tauto[{op["index"]}] = {dump_argument(op["operand"])}")
+                print(f"return({dump_argument(op["operand"])}" )
             case 0x05:
-                print(f"\tauto[{op["index"]}] = -{dump_argument(op["operand"])}")
+                print(f"auto[{op["index"]}] = -{dump_argument(op["operand"])}")
             case 0x07:
                 print(
-                    f"\tauto[{op["index"]}] = {dump_argument(op["lhs"])}",
+                    f"auto[{op["index"]}] = {dump_argument(op["lhs"])}",
                     binops[op["binop"]],
                     dump_argument(op["rhs"])
                 ) 
-            case 0x09:
-                print(f"label_{op["index"]}:")
-            case 0x0A:
-                print(f"\tjmp label_{op["index"]}")
-            case 0x0B:
-                print(f"\tjz label_{op["index"]}, {dump_argument(op["arg"])}")
-            case 0x0C:
-                print(f"\tauto[{op["index"]}] = call(", end='')
-                if op["function_type"] == 0x00:
-                    print(op["function"], end='')
-                else:
-                    print(dump_argument(op["function"]), end='')
 
-                for i in op["arguments"]:
-                    print(f", {dump_argument(i)}", end='')
-
-                print(")")
-            case _:
-                print(f"\tDUMMY: {op["opcode"]} ")
 
     print('}')
 
